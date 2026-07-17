@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
-import { Search, CheckCircle, XCircle, ChevronDown, ChevronUp, X, RotateCcw, FileText } from 'lucide-react';
-import { communityReportData, communityPostData, communityCommentData, communityUserProfiles, userListData, CommunityReport, CommunityPost, UserItem } from '../../data/mockData';
+import { Search, CheckCircle, XCircle, ChevronDown, ChevronUp, X, RotateCcw, FileText, AlertTriangle } from 'lucide-react';
+import { communityReportData, communityPostData, communityCommentData, communityUserProfiles, userListData, CommunityReport, CommunityPost, CommunityComment, UserItem } from '../../data/mockData';
 import UserDetailDrawer from '../UserManagement/UserDetailDrawer';
 import PostDetailDrawer from './PostDetailDrawer';
 
@@ -18,6 +18,8 @@ const PAGE_SIZE = 10;
 
 export default function ReportManagement() {
   const [reports, setReports] = useState<CommunityReport[]>(communityReportData);
+  const [posts, setPosts] = useState<CommunityPost[]>(communityPostData);
+  const [comments, setComments] = useState<CommunityComment[]>(communityCommentData);
   const [search, setSearch] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | CommunityReport['status']>('all');
   const [filterType, setFilterType] = useState<'all' | CommunityReport['type']>('all');
@@ -26,18 +28,30 @@ export default function ReportManagement() {
   const [drawerReport, setDrawerReport] = useState<CommunityReport | null>(null);
   const [drawerUser, setDrawerUser] = useState<UserItem | null>(null);
   const [drawerPost, setDrawerPost] = useState<CommunityPost | null>(null);
+  const [confirmApprove, setConfirmApprove] = useState<number | null>(null); // reportId 待确认审核通过
 
   const openContentDrawer = (report: CommunityReport) => {
     if (report.type === 'post') {
-      const post = communityPostData.find(p => p.id === report.targetId);
+      const post = posts.find(p => p.id === report.targetId);
       if (post) { setDrawerPost(post); setDrawerReport(null); }
     } else {
-      // comment type: find the parent post
-      const comment = communityCommentData.find(c => c.id === report.targetId);
+      const comment = comments.find(c => c.id === report.targetId);
       const postId = comment?.postId;
-      const post = postId ? communityPostData.find(p => p.id === postId) : communityPostData.find(p => p.title === report.postTitle);
+      const post = postId ? posts.find(p => p.id === postId) : posts.find(p => p.title === report.postTitle);
       if (post) { setDrawerPost(post); setDrawerReport(null); }
     }
+  };
+
+  const deleteContent = (report: CommunityReport) => {
+    if (report.type === 'post') {
+      setPosts(prev => prev.map(p => p.id === report.targetId ? { ...p, status: 'deleted' as const } : p));
+      if (drawerPost?.id === report.targetId) setDrawerPost(prev => prev ? { ...prev, status: 'deleted' } : prev);
+    } else {
+      setComments(prev => prev.map(c => c.id === report.targetId ? { ...c, status: 'deleted' as const } : c));
+    }
+    setReports(prev => prev.map(r => r.id === report.id ? { ...r, status: 'resolved' as const } : r));
+    if (drawerReport?.id === report.id) setDrawerReport(prev => prev ? { ...prev, status: 'resolved' } : prev);
+    setConfirmApprove(null);
   };
 
   const openUserDrawer = (name: string) => {
@@ -199,18 +213,26 @@ export default function ReportManagement() {
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-400 whitespace-nowrap">{report.submittedAt}</td>
                   <td className="px-4 py-3 text-right">
-                    <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                      <button onClick={() => setDrawerReport(report)} className="text-xs px-2 py-1 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors">详情</button>
-                      <button onClick={() => openContentDrawer(report)} className="text-xs px-2 py-1 border border-primary/30 text-primary rounded-lg hover:bg-primary-light transition-colors">查看帖子</button>
-                      {report.status === 'pending' ? (
-                        <>
-                          <button onClick={() => updateStatus(report.id, 'resolved')} className="text-xs px-2 py-1 border border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors">通过</button>
-                          <button onClick={() => updateStatus(report.id, 'dismissed')} className="text-xs px-2 py-1 border border-red-200 text-red-500 rounded-lg hover:bg-red-50 transition-colors">驳回</button>
-                        </>
-                      ) : (
-                        <button onClick={() => updateStatus(report.id, 'pending')} className="text-xs px-2 py-1 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-50 transition-colors">重审</button>
-                      )}
-                    </div>
+                    {confirmApprove === report.id ? (
+                      <div className="flex items-center justify-end gap-1">
+                        <span className="text-xs text-orange-600 font-medium">删除后不可恢复！</span>
+                        <button onClick={() => deleteContent(report)} className="text-xs px-2 py-1 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors">确认删除</button>
+                        <button onClick={() => setConfirmApprove(null)} className="text-xs px-2 py-1 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-50 transition-colors">取消</button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        <button onClick={() => setDrawerReport(report)} className="text-xs px-2 py-1 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors">详情</button>
+                        <button onClick={() => openContentDrawer(report)} className="text-xs px-2 py-1 border border-primary/30 text-primary rounded-lg hover:bg-primary-light transition-colors">查看内容</button>
+                        {report.status === 'pending' ? (
+                          <>
+                            <button onClick={() => setConfirmApprove(report.id)} className="text-xs px-2 py-1 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 transition-colors">通过（删除内容）</button>
+                            <button onClick={() => updateStatus(report.id, 'dismissed')} className="text-xs px-2 py-1 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-50 transition-colors">驳回</button>
+                          </>
+                        ) : (
+                          <button onClick={() => updateStatus(report.id, 'pending')} className="text-xs px-2 py-1 border border-slate-200 text-slate-500 rounded-lg hover:bg-slate-50 transition-colors">审核</button>
+                        )}
+                      </div>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -294,41 +316,36 @@ export default function ReportManagement() {
               >
                 <FileText size={14} /> 查看所属帖子完整内容
               </button>
-              {drawerReport.type === 'post' ? (
-                <button
-                  onClick={() => {
-                    // Mark post as deleted in communityPostData (local state)
-                    updateStatus(drawerReport.id, 'resolved');
-                  }}
-                  className="w-full flex items-center gap-2 px-3 py-2 border border-red-200 text-red-500 rounded-lg text-sm font-medium transition-colors hover:bg-red-50"
-                >
-                  <XCircle size={14} /> 删除该帖子
-                </button>
-              ) : (
-                <button
-                  onClick={() => updateStatus(drawerReport.id, 'resolved')}
-                  className="w-full flex items-center gap-2 px-3 py-2 border border-red-200 text-red-500 rounded-lg text-sm font-medium transition-colors hover:bg-red-50"
-                >
-                  <XCircle size={14} /> 删除该评论
-                </button>
-              )}
             </div>
             <div className="space-y-2 pt-2 border-t border-slate-100">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">举报审核</p>
               {drawerReport.status === 'pending' ? (
                 <>
-                  <button
-                    onClick={() => updateStatus(drawerReport.id, 'resolved')}
-                    className="w-full flex items-center gap-2 px-3 py-2 border border-emerald-200 text-emerald-600 rounded-lg text-sm font-medium transition-colors hover:bg-emerald-50"
-                  >
-                    <CheckCircle size={14} /> 确认违规（举报成立）
-                  </button>
-                  <button
-                    onClick={() => updateStatus(drawerReport.id, 'dismissed')}
-                    className="w-full flex items-center gap-2 px-3 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm font-medium transition-colors hover:bg-slate-50"
-                  >
-                    <XCircle size={14} /> 驳回举报（内容合规）
-                  </button>
+                  <div className="flex items-start gap-2 px-3 py-2 bg-orange-50 border border-orange-200 rounded-lg text-xs text-orange-700">
+                    <AlertTriangle size={13} className="mt-0.5 flex-shrink-0" />
+                    <span>审核通过将直接删除被举报的{drawerReport.type === 'post' ? '帖子' : '评论'}，操作不可撤销，请谨慎确认。</span>
+                  </div>
+                  {confirmApprove === drawerReport.id ? (
+                    <div className="flex gap-2">
+                      <button onClick={() => deleteContent(drawerReport)} className="flex-1 py-2 bg-red-500 text-white rounded-lg text-sm font-medium hover:bg-red-600 transition-colors">确认删除内容</button>
+                      <button onClick={() => setConfirmApprove(null)} className="flex-1 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-50 transition-colors">取消</button>
+                    </div>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => setConfirmApprove(drawerReport.id)}
+                        className="w-full flex items-center gap-2 px-3 py-2 border border-red-200 text-red-600 rounded-lg text-sm font-medium transition-colors hover:bg-red-50"
+                      >
+                        <CheckCircle size={14} /> 审核通过（删除内容）
+                      </button>
+                      <button
+                        onClick={() => updateStatus(drawerReport.id, 'dismissed')}
+                        className="w-full flex items-center gap-2 px-3 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm font-medium transition-colors hover:bg-slate-50"
+                      >
+                        <XCircle size={14} /> 驳回举报（内容合规）
+                      </button>
+                    </>
+                  )}
                 </>
               ) : (
                 <button

@@ -125,6 +125,10 @@ export default function UserDetailDrawer({ user, onClose, onToggleBan, onAdjustP
   const handleRoleSubmit = () => {
     onChangeRole(user.id, newRole);
     setShowRoleEdit(false);
+    // 若角色降级导致「举办赛事」tab 消失，重置到基本信息
+    if (newRole !== 'organizer' && newRole !== 'admin' && activeTab === 'events') {
+      setActiveTab('info');
+    }
   };
 
   // 分页数据

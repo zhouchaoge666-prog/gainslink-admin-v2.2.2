@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { Search, X, Heart, ChevronDown, ChevronUp, FileText } from 'lucide-react';
+import { useState, useMemo, Fragment } from 'react';
+import { Search, Heart, ChevronDown, ChevronUp, FileText, MessageSquare, EyeOff, AlertCircle } from 'lucide-react';
 import { communityCommentData, communityPostData, communityUserProfiles, userListData, CommunityComment, CommunityPost, UserItem } from '../../data/mockData';
 import UserDetailDrawer from '../UserManagement/UserDetailDrawer';
 import PostDetailDrawer from './PostDetailDrawer';
@@ -22,7 +22,6 @@ export default function CommentManagement() {
   const [sortKey, setSortKey] = useState<SortKey>('createdAt');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [drawerPost, setDrawerPost] = useState<CommunityPost | null>(null);
   const [drawerUser, setDrawerUser] = useState<UserItem | null>(null);
@@ -63,7 +62,12 @@ export default function CommentManagement() {
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageData = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const allSelected = pageData.length > 0 && pageData.every(c => selected.has(c.id));
+
+  // KPI
+  const totalComments = comments.length;
+  const normalComments = comments.filter(c => c.status === 'normal').length;
+  const hiddenComments = comments.filter(c => c.status === 'hidden').length;
+  const reportedComments = comments.filter(c => c.reportCount > 0 && c.status !== 'deleted').length;
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
@@ -75,23 +79,40 @@ export default function CommentManagement() {
 
   const updateStatus = (ids: number[], status: CommunityComment['status']) => {
     setComments(prev => prev.map(c => ids.includes(c.id) ? { ...c, status } : c));
-    setSelected(new Set());
-  };
-
-  const toggleSelect = (id: number) => {
-    setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  };
-
-  const toggleAll = () => {
-    setSelected(prev => {
-      const n = new Set(prev);
-      allSelected ? pageData.forEach(c => n.delete(c.id)) : pageData.forEach(c => n.add(c.id));
-      return n;
-    });
   };
 
   return (
     <div className="flex-1 overflow-y-auto p-5 space-y-4">
+
+      {/* KPI 卡片 */}
+      <div className="grid grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-xl font-bold text-slate-800">{totalComments.toLocaleString()}</div>
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <MessageSquare size={12} className="text-slate-400" />
+            <span className="text-xs text-slate-500">总评论数</span>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-xl font-bold text-emerald-600">{normalComments.toLocaleString()}</div>
+          <div className="text-xs text-slate-500 mt-0.5">正常</div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className="text-xl font-bold text-yellow-600">{hiddenComments.toLocaleString()}</div>
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <EyeOff size={12} className="text-yellow-500" />
+            <span className="text-xs text-slate-500">已隐藏</span>
+          </div>
+        </div>
+        <div className="bg-white rounded-xl border border-slate-200 p-4">
+          <div className={`text-xl font-bold ${reportedComments > 0 ? 'text-red-500' : 'text-slate-400'}`}>{reportedComments}</div>
+          <div className="flex items-center gap-1.5 mt-0.5">
+            <AlertCircle size={12} className={reportedComments > 0 ? 'text-red-400' : 'text-slate-300'} />
+            <span className="text-xs text-slate-500">被举报</span>
+          </div>
+        </div>
+      </div>
+
       {/* Filters */}
       <div className="bg-white rounded-xl border border-slate-200 p-4">
         <div className="flex gap-3 flex-wrap items-center">
@@ -117,37 +138,11 @@ export default function CommentManagement() {
         </div>
       </div>
 
-      {/* Bulk Actions */}
-      {selected.size > 0 && (
-        <div className="bg-primary-light border border-primary/20 rounded-xl px-4 py-2.5 flex items-center gap-3 text-sm">
-          <span className="text-primary font-medium">已选 {selected.size} 条</span>
-          {confirmPending?.commentId === -1 ? (
-            <div className="flex items-center gap-2 ml-auto">
-              <span className="text-xs text-slate-600">确认批量{confirmPending.action === 'delete' ? '删除' : '隐藏'} {selected.size} 条评论？</span>
-              <button
-                onClick={() => { updateStatus([...selected], confirmPending.action === 'delete' ? 'deleted' : 'hidden'); setConfirmPending(null); }}
-                className={`text-xs px-2.5 py-1 rounded-lg text-white ${confirmPending.action === 'delete' ? 'bg-red-500 hover:bg-red-600' : 'bg-yellow-500 hover:bg-yellow-600'} transition-colors`}
-              >确认</button>
-              <button onClick={() => setConfirmPending(null)} className="text-xs px-2.5 py-1 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-50 transition-colors">取消</button>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 ml-auto">
-              <button onClick={() => setConfirmPending({ commentId: -1, action: 'hide' })} className="text-xs px-2.5 py-1 border border-yellow-300 text-yellow-700 rounded-lg hover:bg-yellow-50 transition-colors">批量隐藏</button>
-              <button onClick={() => setConfirmPending({ commentId: -1, action: 'delete' })} className="text-xs px-2.5 py-1 border border-red-200 text-red-500 rounded-lg hover:bg-red-50 transition-colors">批量删除</button>
-              <button onClick={() => setSelected(new Set())} className="text-slate-400 hover:text-slate-600 ml-1"><X size={16} /></button>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Table */}
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-slate-100 bg-slate-50">
-              <th className="px-4 py-3 text-left w-8">
-                <input type="checkbox" checked={allSelected} onChange={toggleAll} className="rounded" />
-              </th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">评论内容</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">作者</th>
               <th className="px-4 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">所属帖子</th>
@@ -166,11 +161,8 @@ export default function CommentManagement() {
           </thead>
           <tbody className="divide-y divide-slate-50">
             {pageData.map(comment => (
-              <>
-                <tr key={comment.id} className="hover:bg-slate-50 transition-colors">
-                  <td className="px-4 py-3">
-                    <input type="checkbox" checked={selected.has(comment.id)} onChange={() => toggleSelect(comment.id)} className="rounded" />
-                  </td>
+              <Fragment key={comment.id}>
+                <tr className="hover:bg-slate-50 transition-colors">
                   <td className="px-4 py-3 max-w-[220px]">
                     <div>
                       <p className="text-slate-700 line-clamp-1 text-sm">{comment.content}</p>
@@ -228,10 +220,11 @@ export default function CommentManagement() {
                       </div>
                     ) : (
                       <div className="flex items-center justify-end gap-1.5">
-                        {comment.status === 'normal'
-                          ? <button onClick={() => setConfirmPending({ commentId: comment.id, action: 'hide' })} className="text-xs px-2 py-1 border border-yellow-200 text-yellow-600 rounded-lg hover:bg-yellow-50 transition-colors">隐藏</button>
-                          : <button onClick={() => updateStatus([comment.id], 'normal')} className="text-xs px-2 py-1 border border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors">恢复</button>
-                        }
+                        {comment.status === 'normal' ? (
+                          <button onClick={() => setConfirmPending({ commentId: comment.id, action: 'hide' })} className="text-xs px-2 py-1 border border-yellow-200 text-yellow-600 rounded-lg hover:bg-yellow-50 transition-colors">隐藏</button>
+                        ) : (
+                          <button onClick={() => updateStatus([comment.id], 'normal')} className="text-xs px-2 py-1 border border-emerald-200 text-emerald-600 rounded-lg hover:bg-emerald-50 transition-colors">恢复</button>
+                        )}
                         {comment.status !== 'deleted' && (
                           <button onClick={() => setConfirmPending({ commentId: comment.id, action: 'delete' })} className="text-xs px-2 py-1 border border-red-200 text-red-500 rounded-lg hover:bg-red-50 transition-colors">删除</button>
                         )}
@@ -240,18 +233,18 @@ export default function CommentManagement() {
                   </td>
                 </tr>
                 {expandedId === comment.id && (
-                  <tr key={`${comment.id}-expanded`} className="bg-slate-50">
-                    <td colSpan={9} className="px-4 pb-3 pt-0">
-                      <div className="ml-8 p-3 bg-white border border-slate-100 rounded-lg text-sm text-slate-600 leading-relaxed">
+                  <tr className="bg-slate-50">
+                    <td colSpan={8} className="px-4 pb-3 pt-0">
+                      <div className="p-3 bg-white border border-slate-100 rounded-lg text-sm text-slate-600 leading-relaxed">
                         {comment.content}
                       </div>
                     </td>
                   </tr>
                 )}
-              </>
+              </Fragment>
             ))}
             {pageData.length === 0 && (
-              <tr><td colSpan={9} className="text-center py-12 text-slate-400 text-sm">没有符合条件的评论</td></tr>
+              <tr><td colSpan={8} className="text-center py-12 text-slate-400 text-sm">没有符合条件的评论</td></tr>
             )}
           </tbody>
         </table>
@@ -286,7 +279,7 @@ export default function CommentManagement() {
             {Array.from({ length: Math.min(totalPages || 1, 5) }, (_, i) => i + 1).map(p => (
               <button key={p} onClick={() => setPage(p)} className={`px-2.5 py-1.5 text-xs border rounded-lg transition-colors ${page === p ? 'bg-primary text-white border-primary' : 'border-slate-200 hover:bg-slate-50'}`}>{p}</button>
             ))}
-            <button disabled={page >= totalPages} onClick={() => setPage(p => p + 1)} className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg disabled:opacity-40 hover:bg-slate-50 transition-colors">下一页</button>
+            <button disabled={page >= totalPages || totalPages === 0} onClick={() => setPage(p => p + 1)} className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg disabled:opacity-40 hover:bg-slate-50 transition-colors">下一页</button>
           </div>
         </div>
       </div>

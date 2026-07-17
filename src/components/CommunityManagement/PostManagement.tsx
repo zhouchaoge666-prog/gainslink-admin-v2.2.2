@@ -7,7 +7,7 @@ import OfficialPostModal, { OfficialPostData } from './OfficialPostModal';
 
 type SortKey = 'createdAt' | 'likes' | 'comments' | 'reportCount' | 'views' | 'heat';
 type SortDir = 'asc' | 'desc';
-type QuickFilter = 'all' | 'pinned' | 'hot' | 'official' | 'failed';
+type QuickFilter = 'all' | 'active' | 'pinned' | 'hot' | 'official' | 'failed';
 
 const STATUS_LABELS: Record<CommunityPost['status'], string> = { normal: '正常', hidden: '已隐藏', deleted: '已删除' };
 const STATUS_COLORS: Record<CommunityPost['status'], string> = {
@@ -62,15 +62,18 @@ export default function PostManagement() {
     return scores.sort((a, b) => b - a)[Math.floor(scores.length * 0.3)] ?? 0;
   }, [posts]);
 
+  const today = new Date().toISOString().slice(0, 10);
+
   // KPI stats
-  const statsActive = useMemo(() => posts.filter(p => p.status === 'normal' && (p.likes > 50 || p.comments > 10)).length, [posts]);
+  const statsActive = useMemo(() => posts.filter(p => p.status === 'normal' && p.createdAt === today && (p.likes > 0 || p.comments > 0)).length, [posts, today]);
   const statsFailed = useMemo(() => posts.filter(p => p.autoReview === 'failed' && p.status !== 'deleted').length, [posts]);
   const statsHot = useMemo(() => posts.filter(p => p.status === 'normal' && heatScore(p) >= hotThreshold).length, [posts, hotThreshold]);
   const statsPinned = useMemo(() => posts.filter(p => p.isPinned).length, [posts]);
 
   const filtered = useMemo(() => {
     let data = posts;
-    if (quickFilter === 'pinned') data = data.filter(p => p.isPinned);
+    if (quickFilter === 'active') data = data.filter(p => p.status === 'normal' && p.createdAt === today && (p.likes > 0 || p.comments > 0));
+    else if (quickFilter === 'pinned') data = data.filter(p => p.isPinned);
     else if (quickFilter === 'failed') data = data.filter(p => p.autoReview === 'failed');
     else if (quickFilter === 'hot') data = data.filter(p => p.status === 'normal' && heatScore(p) >= hotThreshold);
     else if (quickFilter === 'official') data = data.filter(p => p.isOfficial);
@@ -88,7 +91,7 @@ export default function PostManagement() {
       return sortDir === 'asc' ? (va > vb ? 1 : -1) : (va < vb ? 1 : -1);
     });
     return data;
-  }, [posts, quickFilter, search, filterStatus, filterTopic, sortKey, sortDir, hotThreshold]);
+  }, [posts, quickFilter, search, filterStatus, filterTopic, sortKey, sortDir, hotThreshold, today]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
   const pageData = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -171,15 +174,17 @@ export default function PostManagement() {
 
       {/* KPI 统计卡片 */}
       <div className="grid grid-cols-4 gap-3">
-        <KpiCard label="全部帖子" value={posts.length} sub={`正常 ${posts.filter(p => p.status === 'normal').length} 篇`} color="text-slate-800" />
-        <KpiCard label="活跃互动" value={statsActive} sub="点赞或评论活跃" color="text-emerald-500" />
+        <KpiCard label="全部帖子" value={posts.length} sub={`正常 ${posts.filter(p => p.status === 'normal').length} 篇`} color="text-slate-800"
+          onClick={() => { setQuickFilter('all'); setPage(1); }} />
+        <KpiCard label="今日活跃" value={statsActive} sub="今日发布且有互动" color="text-emerald-500"
+          onClick={() => { setQuickFilter('active'); setPage(1); }} />
         <KpiCard label="热门帖子" value={statsHot} sub="热度 Top 30%" color="text-orange-500"
           onClick={() => { setQuickFilter('hot'); setPage(1); }} />
         <KpiCard label="审核未通过" value={statsFailed} sub={statsFailed > 0 ? '点击查看' : '无异常'} color={statsFailed > 0 ? 'text-red-500' : 'text-emerald-500'}
           onClick={statsFailed > 0 ? () => { setQuickFilter('failed'); setPage(1); } : undefined} />
       </div>
 
-      {/* 快捷筛选 + 发布按钮 */}
+      {/* 快捷筛选 + 状态筛选 + 发布按钮 */}
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-1.5 flex-wrap">
           {([
@@ -216,6 +221,21 @@ export default function PostManagement() {
               审核未通过 {statsFailed}
             </button>
           )}
+          <div className="w-px h-5 bg-slate-200 mx-1" />
+          <select
+            value={filterStatus}
+            onChange={e => { setFilterStatus(e.target.value as typeof filterStatus); setPage(1); }}
+            className={`text-xs border rounded-full px-3 py-1.5 focus:outline-none transition-colors cursor-pointer ${
+              filterStatus !== 'all'
+                ? 'border-primary/40 bg-primary-light text-primary font-medium'
+                : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'
+            }`}
+          >
+            <option value="all">全部状态</option>
+            <option value="normal">正常</option>
+            <option value="hidden">已隐藏</option>
+            <option value="deleted">已删除</option>
+          </select>
         </div>
         <button
           onClick={() => setShowOfficialPost(true)}
@@ -238,16 +258,6 @@ export default function PostManagement() {
               className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-primary"
             />
           </div>
-          <select
-            value={filterStatus}
-            onChange={e => { setFilterStatus(e.target.value as typeof filterStatus); setPage(1); }}
-            className="text-sm border border-slate-200 rounded-lg px-3 py-1.5 focus:outline-none focus:border-primary text-slate-600"
-          >
-            <option value="all">全部状态</option>
-            <option value="normal">正常</option>
-            <option value="hidden">已隐藏</option>
-            <option value="deleted">已删除</option>
-          </select>
           <select
             value={filterTopic}
             onChange={e => { setFilterTopic(e.target.value); setPage(1); }}
@@ -422,7 +432,7 @@ export default function PostManagement() {
               );
             })}
             {pageData.length === 0 && (
-              <tr><td colSpan={12} className="text-center py-12 text-slate-400 text-sm">没有符合条件的帖子</td></tr>
+              <tr><td colSpan={11} className="text-center py-12 text-slate-400 text-sm">没有符合条件的帖子</td></tr>
             )}
           </tbody>
         </table>

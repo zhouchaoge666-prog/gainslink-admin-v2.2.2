@@ -90,6 +90,9 @@ export default function UserManagement() {
   // 详情抽屉
   const [drawerUserId, setDrawerUserId] = useState<string | null>(null);
 
+  // 表格内联封禁确认
+  const [confirmBanId, setConfirmBanId] = useState<string | null>(null);
+
   // ── 筛选 + 排序 ─────────────────────────────────────────────────────────
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -124,8 +127,15 @@ export default function UserManagement() {
   const totalUsers = users.length;
   const activeUsers = users.filter((u) => u.status === 'active').length;
   const bannedUsers = users.filter((u) => u.status === 'banned').length;
-  const thisMonth = '2026-06';
+  const _now = new Date();
+  const thisMonth = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}`;
+  const lastMonth = (() => {
+    const d = new Date(_now.getFullYear(), _now.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  })();
   const newThisMonth = users.filter((u) => u.regTime.startsWith(thisMonth)).length;
+  const newLastMonth = users.filter((u) => u.regTime.startsWith(lastMonth)).length;
+  const monthDiff = newThisMonth - newLastMonth;
 
   // ── 操作：封禁 / 解封 ───────────────────────────────────────────────────
   const handleToggleBan = (userId: string, reason?: string) => {
@@ -275,7 +285,7 @@ export default function UserManagement() {
         {/* KPI */}
         <div className="grid grid-cols-4 gap-4">
           <KpiCard icon={<Users size={18} className="text-primary" />} label="注册用户总数" value={totalUsers} color="bg-primary/10" />
-          <KpiCard icon={<TrendingUp size={18} className="text-emerald-600" />} label="本月新增" value={newThisMonth} sub="较上月 ↑" color="bg-emerald-50" />
+          <KpiCard icon={<TrendingUp size={18} className="text-emerald-600" />} label="本月新增" value={newThisMonth} sub={monthDiff === 0 ? '与上月持平' : monthDiff > 0 ? `较上月 +${monthDiff}` : `较上月 ${monthDiff}`} color="bg-emerald-50" />
           <KpiCard icon={<UserCheck size={18} className="text-blue-600" />} label="正常用户" value={activeUsers} color="bg-blue-50" />
           <KpiCard icon={<UserX size={18} className="text-red-500" />} label="封禁用户" value={bannedUsers} color="bg-red-50" />
         </div>
@@ -461,15 +471,28 @@ export default function UserManagement() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => setDrawerUserId(u.id)}
-                          className="text-xs text-primary hover:underline">详情</button>
-                        <span className="text-slate-200">|</span>
-                        <button onClick={() => handleToggleBan(u.id)}
-                          className={`text-xs hover:underline ${u.status === 'active' ? 'text-red-500' : 'text-emerald-600'}`}>
+                      {confirmBanId === u.id ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-xs text-slate-500 whitespace-nowrap">
+                            {u.status === 'active' ? '确认封禁？' : '确认解封？'}
+                          </span>
+                          <button
+                            onClick={() => { handleToggleBan(u.id); setConfirmBanId(null); }}
+                            className={`text-xs px-2 py-0.5 rounded-lg text-white transition-colors ${u.status === 'active' ? 'bg-red-500 hover:bg-red-600' : 'bg-emerald-500 hover:bg-emerald-600'}`}
+                          >确认</button>
+                          <button
+                            onClick={() => setConfirmBanId(null)}
+                            className="text-xs px-2 py-0.5 border border-slate-200 text-slate-600 rounded-lg hover:bg-slate-100 transition-colors"
+                          >取消</button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmBanId(u.id)}
+                          className={`text-xs hover:underline ${u.status === 'active' ? 'text-red-500' : 'text-emerald-600'}`}
+                        >
                           {u.status === 'active' ? '封禁' : '解封'}
                         </button>
-                      </div>
+                      )}
                     </td>
                   </tr>
                 ))}
